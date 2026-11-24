@@ -1,0 +1,6 @@
+{
+  "name": "Monte Carlo 3D European Roulette",
+  "description": "Hyper-realistic mobile-first 3D European Casino Roulette with procedural PBR materials, multi-stage ball physics, and real-time Web Audio synthesis.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
