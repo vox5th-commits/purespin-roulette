@@ -6,27 +6,37 @@ import {
   WHEEL_DIMENSIONS,
   bowlSurfaceY,
   createInitialPhysicsState,
-  launchSpin,
-  stepRoulettePhysics,
   type RoulettePhysicsState,
   type SpinPhase,
 } from '../roulette/physics';
+import {
+  RapierRouletteSimulation,
+  initRapier,
+} from '../roulette/rapierPhysics';
 import { createProceduralTextures } from './proceduralTextures';
 import { buildRouletteWheel } from './wheelBuilder';
 
 export type CameraMode = 'cinematic' | 'topdown' | 'lowangle';
 
+export interface SpinLaunchConfig {
+  roundId: number;
+  seed: number;
+  power: number;
+  startWheelAngle: number;
+  startedAt: number;
+}
+
 export interface RouletteCanvasProps {
   /** Whether Screen B (3D Wheel View) is currently visible */
   active: boolean;
-  /** Incrementing counter that triggers a fresh physical ball launch */
-  spinTrigger: number;
+  /** Synchronized deterministic spin payload from server */
+  spinConfig: SpinLaunchConfig | null;
   /** Manual camera angle preset */
   cameraMode: CameraMode;
   /** Called only when discrete SpinPhase transitions occur (never at 60Hz) */
   onPhaseChange: (phase: SpinPhase) => void;
   /** Called once when the ball settles into the winning pocket */
-  onSettled: (winningNumber: number, pocketIndex: number) => void;
+  onSettled: (winningNumber: number, pocketIndex: number, roundId: number) => void;
 }
 
 // Pre-allocated zero-GC scratch vectors for render loop
@@ -52,7 +62,7 @@ function detectSoftwareGl(): boolean {
 
 export function RouletteCanvas({
   active,
-  spinTrigger,
+  spinConfig,
   cameraMode,
   onPhaseChange,
   onSettled,
@@ -64,33 +74,74 @@ export function RouletteCanvas({
   const cameraModeRef = useRef<CameraMode>(cameraMode);
   const onPhaseChangeRef = useRef(onPhaseChange);
   const onSettledRef = useRef(onSettled);
-  const physicsRef = useRef<RoulettePhysicsState>(createInitialPhysicsState(1337));
-  const lastSpinTriggerRef = useRef<number>(spinTrigger);
+  const fallbackStateRef = useRef<RoulettePhysicsState>(
+    createInitialPhysicsState(1337)
+  );
+  const rapierSimRef = useRef<RapierRouletteSimulation | null>(null);
+  const pendingSpinConfigRef = useRef<SpinLaunchConfig | null>(null);
+  const lastSpinRoundRef = useRef<number>(-1);
   const resumeLoopRef = useRef<(() => void) | null>(null);
   const wheelRigSetHighlightRef = useRef<((idx: number | null) => void) | null>(
     null
   );
   const reportedPhaseRef = useRef<SpinPhase>('idle');
-  const settledReportedForSpinRef = useRef<number>(-1);
+  const settledReportedForRoundRef = useRef<number>(-1);
 
   activeRef.current = active;
   cameraModeRef.current = cameraMode;
   onPhaseChangeRef.current = onPhaseChange;
   onSettledRef.current = onSettled;
 
-  // Trigger a new spin whenever spinTrigger increments
+  // Warm up Rapier WASM immediately on mount even while user is on Betting Table
   useEffect(() => {
-    if (spinTrigger > lastSpinTriggerRef.current) {
-      lastSpinTriggerRef.current = spinTrigger;
-      physicsRef.current = launchSpin(physicsRef.current);
-      reportedPhaseRef.current = 'rim_orbit';
-      settledReportedForSpinRef.current = -1;
-      wheelRigSetHighlightRef.current?.(null);
-      onPhaseChangeRef.current('rim_orbit');
+    void initRapier();
+  }, []);
+
+  const applySynchronizedLaunch = (
+    sim: RapierRouletteSimulation,
+    cfg: SpinLaunchConfig
+  ) => {
+    sim.launchSpin({
+      seed: cfg.seed,
+      power: cfg.power,
+      startWheelAngle: cfg.startWheelAngle,
+    });
+    const elapsedSec = Math.max(0, (Date.now() - cfg.startedAt) / 1000);
+    if (elapsedSec > 0.25) {
+      const catchUpSteps = Math.min(25 * 60, Math.floor(elapsedSec * 60));
+      for (let i = 0; i < catchUpSteps && sim.state.phase !== 'settled'; i++) {
+        sim.step(1 / 60);
+      }
+    }
+    reportedPhaseRef.current = sim.state.phase;
+    settledReportedForRoundRef.current = -1;
+    wheelRigSetHighlightRef.current?.(
+      sim.state.phase === 'settled' ? sim.state.settledPocketIndex : null
+    );
+    onPhaseChangeRef.current(sim.state.phase);
+    if (sim.state.phase !== 'settled') {
       soundEngine.startContinuousLoops();
+    }
+  };
+
+  // Trigger a new synchronized spin whenever spinConfig.roundId advances
+  useEffect(() => {
+    if (!spinConfig) return;
+    if (spinConfig.roundId !== lastSpinRoundRef.current) {
+      lastSpinRoundRef.current = spinConfig.roundId;
+      const sim = rapierSimRef.current;
+      if (sim) {
+        applySynchronizedLaunch(sim, spinConfig);
+      } else {
+        pendingSpinConfigRef.current = spinConfig;
+        reportedPhaseRef.current = 'rim_orbit';
+        settledReportedForRoundRef.current = -1;
+        wheelRigSetHighlightRef.current?.(null);
+        onPhaseChangeRef.current('rim_orbit');
+      }
       resumeLoopRef.current?.();
     }
-  }, [spinTrigger]);
+  }, [spinConfig]);
 
   // Resume rendering immediately when Screen B becomes active
   useEffect(() => {
@@ -211,6 +262,20 @@ export function RouletteCanvas({
     let lastTimestamp = performance.now();
     let idleSwayTime = 0;
 
+    // Initialize Rapier3D rigid-body world asynchronously (usually < 20ms)
+    void RapierRouletteSimulation.create(1337).then((sim) => {
+      if (disposed) {
+        sim.dispose();
+        return;
+      }
+      rapierSimRef.current = sim;
+      if (pendingSpinConfigRef.current !== null) {
+        const cfg = pendingSpinConfigRef.current;
+        pendingSpinConfigRef.current = null;
+        applySynchronizedLaunch(sim, cfg);
+      }
+    });
+
     function afterDraw(cb: () => void) {
       const gl = renderer.getContext() as WebGL2RenderingContext;
       const sync =
@@ -324,10 +389,11 @@ export function RouletteCanvas({
       lastTimestamp = now;
       idleSwayTime += rawDt;
 
-      const phys = physicsRef.current;
-      const impacts = stepRoulettePhysics(phys, rawDt);
+      const sim = rapierSimRef.current;
+      const impacts = sim ? sim.step(rawDt) : [];
+      const phys = sim ? sim.state : fallbackStateRef.current;
 
-      // Fire procedural Web Audio events
+      // Fire procedural Web Audio events driven by real Rapier collision events
       for (const impact of impacts) {
         soundEngine.playImpact(impact.kind, impact.intensity);
       }
@@ -335,25 +401,31 @@ export function RouletteCanvas({
         phys.surfaceSpeed,
         phys.wheelOmega,
         phys.isTouchingSurface,
-        phys.phase !== 'idle'
+        phys.phase !== 'idle',
+        phys.ballAngle
       );
 
       // Emit discrete phase change callbacks (never per-frame React setState!)
-      if (phys.phase !== reportedPhaseRef.current) {
+      if (sim && phys.phase !== reportedPhaseRef.current) {
         reportedPhaseRef.current = phys.phase;
         onPhaseChangeRef.current(phys.phase);
       }
 
       // Notify once upon pocket settlement
       if (
+        sim &&
         phys.phase === 'settled' &&
         phys.winningNumber !== null &&
         phys.settledPocketIndex !== null &&
-        settledReportedForSpinRef.current !== lastSpinTriggerRef.current
+        settledReportedForRoundRef.current !== lastSpinRoundRef.current
       ) {
-        settledReportedForSpinRef.current = lastSpinTriggerRef.current;
+        settledReportedForRoundRef.current = lastSpinRoundRef.current;
         wheelRig.setWinningHighlight(phys.settledPocketIndex);
-        onSettledRef.current(phys.winningNumber, phys.settledPocketIndex);
+        onSettledRef.current(
+          phys.winningNumber,
+          phys.settledPocketIndex,
+          lastSpinRoundRef.current
+        );
       }
 
       // Sync 3D rotor & ivory ball transforms
@@ -362,9 +434,15 @@ export function RouletteCanvas({
       const bz = Math.cos(phys.ballAngle) * phys.ballRadius;
       wheelRig.ballMesh.position.set(bx, phys.ballY, bz);
 
-      // Realistic ball roll spin around tangent axis
-      wheelRig.ballMesh.rotation.x += phys.ballOmega * rawDt * 2.2;
-      wheelRig.ballMesh.rotation.z -= phys.ballVr * rawDt * 3.0;
+      // Sync real Rapier 3D rigid-body quaternion rotation during spin and final pocket micro-rattle
+      if (sim && phys.phase !== 'idle') {
+        wheelRig.ballMesh.quaternion.set(
+          sim.state.ballQuaternion[0],
+          sim.state.ballQuaternion[1],
+          sim.state.ballQuaternion[2],
+          sim.state.ballQuaternion[3]
+        );
+      }
 
       // Grounded contact shadow directly underneath the ball on the curved bowl/pocket surface
       const surfY = bowlSurfaceY(phys.ballRadius);
@@ -456,6 +534,8 @@ export function RouletteCanvas({
         handleContextLost
       );
       soundEngine.stopContinuousLoops();
+      rapierSimRef.current?.dispose();
+      rapierSimRef.current = null;
       wheelRig.dispose();
       textures.dispose();
       envTarget.dispose();

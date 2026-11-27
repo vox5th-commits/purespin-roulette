@@ -1,54 +1,150 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { soundEngine } from './audio/rouletteAudio';
+import { AdminPage } from './components/AdminPage';
 import { BettingTableScreen } from './components/BettingTableScreen';
+import { SeatLobbyModal } from './components/SeatLobbyModal';
+import { StatsModal } from './components/StatsModal';
 import { TopHeader, type ActiveScreen } from './components/TopHeader';
 import { WheelHudScreen } from './components/WheelHudScreen';
-import {
-  clearBets,
-  getTotalBetAmount,
-  placeBet,
-  rebetPrevious,
-  settleBettingState,
-  undoLastBet,
-  type BettingState,
-  type SpinSettlement,
-} from './roulette/bets';
-import { INITIAL_BALANCE } from './roulette/constants';
+import { useRouletteSocket } from './hooks/useRouletteSocket';
+import { getChipDenominations } from './roulette/constants';
+import { SEAT_BY_ID } from './roulette/multiplayer';
 import type { SpinPhase } from './roulette/physics';
-import { RouletteCanvas, type CameraMode } from './three/RouletteCanvas';
+import {
+  RouletteCanvas,
+  type CameraMode,
+  type SpinLaunchConfig,
+} from './three/RouletteCanvas';
+
+function isAdminPathname(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname === '/admin' || window.location.pathname.startsWith('/admin/');
+}
 
 export default function App() {
+  const {
+    roomState,
+    selectedSeatId,
+    connected,
+    errorMessage,
+    selectSeat,
+    leaveSeat,
+    placeBet,
+    undoBet,
+    clearBets,
+    rebet,
+    recharge,
+    setReady,
+    startSpin,
+  } = useRouletteSocket();
+
+  const [adminMode, setAdminMode] = useState<boolean>(() => isAdminPathname());
+  const [adminToken, setAdminToken] = useState<string | null>(null);
+
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('table');
-  const [bettingState, setBettingState] = useState<BettingState>({
-    balance: INITIAL_BALANCE,
-    bets: {},
-    history: [],
-    lastSpinBets: {},
-  });
   const [selectedChip, setSelectedChip] = useState<number>(10_000);
   const [lastPlacedBetId, setLastPlacedBetId] = useState<string | null>(null);
-  const [recentNumbers, setRecentNumbers] = useState<number[]>([]);
-
-  const [spinTrigger, setSpinTrigger] = useState<number>(0);
   const [spinPhase, setSpinPhase] = useState<SpinPhase>('idle');
   const [cameraMode, setCameraMode] = useState<CameraMode>('cinematic');
-  const [settlement, setSettlement] = useState<SpinSettlement | null>(null);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
+  const [statsOpen, setStatsOpen] = useState<boolean>(false);
+  const [dismissedError, setDismissedError] = useState<string | null>(null);
 
-  // Keep latest bettingState in a ref for settlement callback without causing canvas re-binds
-  const bettingStateRef = useRef(bettingState);
-  bettingStateRef.current = bettingState;
+  const [activeSpinConfig, setActiveSpinConfig] = useState<SpinLaunchConfig | null>(null);
+  const [viewingRoundId, setViewingRoundId] = useState<number | null>(null);
+  const [locallySettledRoundId, setLocallySettledRoundId] = useState<number | null>(null);
+  const [localWinningNumber, setLocalWinningNumber] = useState<number | null>(null);
+  const lastSeenRoundIdRef = useRef<number>(-1);
+  const winChimePlayedRoundRef = useRef<number>(-1);
 
-  const isSpinning =
+  const chipDenominations = useMemo(
+    () => getChipDenominations(roomState?.settings?.chipPreset),
+    [roomState?.settings?.chipPreset]
+  );
+
+  // Keep selectedChip aligned with active room chip preset
+  useEffect(() => {
+    if (!chipDenominations.some((c) => c.value === selectedChip)) {
+      const midChip = chipDenominations[Math.min(2, chipDenominations.length - 1)];
+      if (midChip) setSelectedChip(midChip.value);
+    }
+  }, [chipDenominations, selectedChip]);
+
+  // Sync browser back/forward navigation with /admin view
+  useEffect(() => {
+    const onPopState = () => {
+      setAdminMode(isAdminPathname());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (errorMessage) {
+      setDismissedError(null);
+    }
+  }, [errorMessage]);
+
+  const openAdminPage = useCallback(() => {
+    soundEngine.unlockIfEnabled();
+    soundEngine.playUiTick();
+    if (!isAdminPathname()) {
+      window.history.pushState(null, '', '/admin');
+    }
+    setAdminMode(true);
+  }, []);
+
+  const closeAdminPage = useCallback(() => {
+    soundEngine.unlockIfEnabled();
+    soundEngine.playUiTick();
+    if (isAdminPathname()) {
+      window.history.pushState(null, '', '/');
+    }
+    setAdminMode(false);
+  }, []);
+
+  const currentPlayer = useMemo(() => {
+    if (!roomState || !selectedSeatId) return null;
+    return roomState.players.find((p) => p.id === selectedSeatId) ?? null;
+  }, [roomState, selectedSeatId]);
+
+  const currentPlayerRef = useRef(currentPlayer);
+  currentPlayerRef.current = currentPlayer;
+
+  const isLocalSpinning =
     spinPhase === 'rim_orbit' ||
     spinPhase === 'gravity_drop' ||
     spinPhase === 'deflector_chaos';
 
+  const isTableSpinning = roomState?.phase === 'spinning' || isLocalSpinning;
+
+  // Synchronize shared server spin launch across all connected players
+  useEffect(() => {
+    const spin = roomState?.activeSpin;
+    if (!spin || !selectedSeatId) return;
+    if (spin.roundId !== lastSeenRoundIdRef.current) {
+      lastSeenRoundIdRef.current = spin.roundId;
+      setViewingRoundId(spin.roundId);
+      setLocallySettledRoundId(null);
+      setLocalWinningNumber(null);
+      setSpinPhase('rim_orbit');
+      setActiveSpinConfig({
+        roundId: spin.roundId,
+        seed: spin.seed,
+        power: spin.power,
+        startWheelAngle: spin.startWheelAngle,
+        startedAt: spin.startedAt,
+      });
+      setActiveScreen('wheel');
+    }
+  }, [roomState?.activeSpin, selectedSeatId]);
+
   // Mirror discrete app state to document.body for clean testability
   useEffect(() => {
-    document.body.dataset.screen = activeScreen;
+    document.body.dataset.screen = adminMode ? 'admin' : activeScreen;
     document.body.dataset.spinPhase = spinPhase;
-  }, [activeScreen, spinPhase]);
+    document.body.dataset.seatId = selectedSeatId ?? '';
+  }, [adminMode, activeScreen, spinPhase, selectedSeatId]);
 
   useEffect(() => {
     return () => {
@@ -75,78 +171,76 @@ export default function App() {
 
   const handlePlaceBet = useCallback(
     (betId: string) => {
-      if (isSpinning) return;
+      if (isTableSpinning || !currentPlayer) return;
+      if (currentPlayer.balance < selectedChip) return;
       soundEngine.unlockIfEnabled();
-      setBettingState((prev) => {
-        const next = placeBet(prev, betId, selectedChip);
-        if (next !== prev) {
-          const stackCount = Math.max(
-            1,
-            Math.round((next.bets[betId] ?? selectedChip) / selectedChip)
-          );
-          soundEngine.playChipPlace(stackCount);
-          setLastPlacedBetId(betId);
-        }
-        return next;
-      });
+      const nextCount = Math.max(
+        1,
+        Math.round(((currentPlayer.bets[betId] ?? 0) + selectedChip) / selectedChip)
+      );
+      soundEngine.playChipPlace(nextCount);
+      setLastPlacedBetId(betId);
+      placeBet(betId, selectedChip);
     },
-    [isSpinning, selectedChip]
+    [isTableSpinning, currentPlayer, selectedChip, placeBet]
   );
 
   const handleUndo = useCallback(() => {
-    if (isSpinning) return;
+    if (isTableSpinning) return;
     soundEngine.unlockIfEnabled();
     soundEngine.playUiTick();
-    setBettingState((prev) => undoLastBet(prev));
-  }, [isSpinning]);
+    undoBet();
+  }, [isTableSpinning, undoBet]);
 
   const handleClear = useCallback(() => {
-    if (isSpinning) return;
+    if (isTableSpinning) return;
     soundEngine.unlockIfEnabled();
     soundEngine.playUiTick();
-    setBettingState((prev) => clearBets(prev));
     setLastPlacedBetId(null);
-  }, [isSpinning]);
+    clearBets();
+  }, [isTableSpinning, clearBets]);
 
   const handleRebet = useCallback(() => {
-    if (isSpinning) return;
+    if (isTableSpinning) return;
     soundEngine.unlockIfEnabled();
-    setBettingState((prev) => {
-      const next = rebetPrevious(prev);
-      if (next !== prev) {
-        soundEngine.playChipPlace(2);
-      }
-      return next;
-    });
-  }, [isSpinning]);
+    soundEngine.playChipPlace(2);
+    rebet();
+  }, [isTableSpinning, rebet]);
 
-  const handleStartSpin = useCallback(() => {
-    if (isSpinning) return;
+  const handleToggleReady = useCallback(() => {
+    if (isTableSpinning || !currentPlayerRef.current) return;
     soundEngine.unlockIfEnabled();
     soundEngine.playUiTick();
-    setSettlement(null);
-    setActiveScreen('wheel');
-    setSpinPhase('rim_orbit');
-    setSpinTrigger((c) => c + 1);
-  }, [isSpinning]);
+    setReady(!currentPlayerRef.current.ready);
+  }, [isTableSpinning, setReady]);
+
+  const handleStartSpin = useCallback(
+    (power = 0.55) => {
+      if (isTableSpinning) return;
+      soundEngine.unlockIfEnabled();
+      startSpin(power);
+    },
+    [isTableSpinning, startSpin]
+  );
 
   const handleSwitchScreen = useCallback(
     (screen: ActiveScreen) => {
-      if (isSpinning && screen === 'table') return;
+      if (isTableSpinning && screen === 'table') return;
       soundEngine.unlockIfEnabled();
       soundEngine.playUiTick();
       setActiveScreen(screen);
     },
-    [isSpinning]
+    [isTableSpinning]
   );
 
   const handleReturnToTable = useCallback(() => {
+    if (isTableSpinning) return;
     soundEngine.unlockIfEnabled();
     soundEngine.playUiTick();
     setActiveScreen('table');
     setSpinPhase('idle');
-    setSettlement(null);
-  }, []);
+    setViewingRoundId(null);
+  }, [isTableSpinning]);
 
   const handleChangeCamera = useCallback((mode: CameraMode) => {
     soundEngine.unlockIfEnabled();
@@ -158,40 +252,149 @@ export default function App() {
     setSpinPhase(phase);
   }, []);
 
-  const handleSettled = useCallback((winningNumber: number) => {
-    const { nextState, settlement: result } = settleBettingState(
-      bettingStateRef.current,
-      winningNumber
-    );
-    setBettingState(nextState);
-    setSettlement(result);
-    setRecentNumbers((prev) => [winningNumber, ...prev].slice(0, 14));
-    if (result.totalReturn > 0) {
+  const handleSettled = useCallback(
+    (winningNumber: number, _pocketIndex: number, roundId: number) => {
+      setLocalWinningNumber(winningNumber);
+      setLocallySettledRoundId(roundId);
+    },
+    []
+  );
+
+  const handleSelectSeat = useCallback(
+    (seatId: Parameters<typeof selectSeat>[0]) => {
+      soundEngine.unlockIfEnabled();
+      soundEngine.playUiTick();
+      lastSeenRoundIdRef.current = -1;
+      setActiveScreen('table');
+      setSpinPhase('idle');
+      setViewingRoundId(null);
+      setLocallySettledRoundId(null);
+      setLocalWinningNumber(null);
+      setLastPlacedBetId(null);
+      selectSeat(seatId);
+    },
+    [selectSeat]
+  );
+
+  const handleLeaveSeat = useCallback(() => {
+    soundEngine.unlockIfEnabled();
+    soundEngine.playUiTick();
+    lastSeenRoundIdRef.current = -1;
+    setActiveScreen('table');
+    setSpinPhase('idle');
+    setViewingRoundId(null);
+    setLocallySettledRoundId(null);
+    setLocalWinningNumber(null);
+    setLastPlacedBetId(null);
+    leaveSeat();
+  }, [leaveSeat]);
+
+  const players = roomState?.players ?? [];
+  const bets = currentPlayer?.bets ?? {};
+  const balance = currentPlayer?.balance ?? 0;
+  const totalBet = currentPlayer?.totalBet ?? 0;
+  const minChipValue = chipDenominations[0]?.value ?? 1000;
+  const canRecharge = balance + totalBet < minChipValue;
+  const requireAllReady = roomState?.settings?.requireAllReady ?? true;
+  const maxBetPerRound = roomState?.settings?.maxBetPerRound ?? 0;
+
+  const triggeredByName =
+    roomState?.activeSpin?.triggeredBySeatId
+      ? SEAT_BY_ID[roomState.activeSpin.triggeredBySeatId]?.name ?? null
+      : null;
+
+  const matchingRoundSummary =
+    viewingRoundId !== null &&
+    roomState?.lastRoundSummary?.roundId === viewingRoundId
+      ? roomState.lastRoundSummary
+      : null;
+
+  const matchingPlayerSettlement =
+    viewingRoundId !== null &&
+    currentPlayer?.lastSettlement?.roundId === viewingRoundId
+      ? currentPlayer.lastSettlement
+      : null;
+
+  const showResultCard =
+    spinPhase === 'settled' &&
+    viewingRoundId !== null &&
+    locallySettledRoundId === viewingRoundId;
+
+  useEffect(() => {
+    if (
+      showResultCard &&
+      viewingRoundId !== null &&
+      matchingPlayerSettlement &&
+      matchingPlayerSettlement.totalReturn > 0 &&
+      winChimePlayedRoundRef.current !== viewingRoundId
+    ) {
+      winChimePlayedRoundRef.current = viewingRoundId;
       soundEngine.playWinChime();
     }
-  }, []);
+  }, [showResultCard, viewingRoundId, matchingPlayerSettlement]);
 
-  const totalBet = getTotalBetAmount(bettingState.bets);
-  const lastSpinTotal = getTotalBetAmount(bettingState.lastSpinBets);
-  const canRebet =
-    lastSpinTotal > 0 &&
-    bettingState.balance + totalBet >= lastSpinTotal;
+  if (adminMode) {
+    return (
+      <AdminPage
+        roomState={roomState}
+        token={adminToken}
+        onTokenChange={setAdminToken}
+        onBackToGame={closeAdminPage}
+      />
+    );
+  }
+
+  if (!selectedSeatId) {
+    return (
+      <SeatLobbyModal
+        players={roomState?.players}
+        connected={connected}
+        defaultBalance={roomState?.settings?.defaultBalance}
+        onSelectSeat={handleSelectSeat}
+        onOpenAdmin={openAdminPage}
+      />
+    );
+  }
+
+  const visibleError =
+    errorMessage && errorMessage !== dismissedError ? errorMessage : null;
 
   return (
     <div className="flex h-[100dvh] w-full flex-col overflow-hidden bg-[#0d0a08]">
-      {/* Persistent Sleek Top Header with Segmented Switcher & Sound Toggle */}
+      {/* Persistent Top Header */}
       <TopHeader
         activeScreen={activeScreen}
         onSwitchScreen={handleSwitchScreen}
-        balance={bettingState.balance}
+        currentPlayer={currentPlayer}
+        onOpenSeatPicker={handleLeaveSeat}
+        onOpenStats={() => setStatsOpen(true)}
+        onOpenAdmin={openAdminPage}
+        canRecharge={canRecharge}
+        onRecharge={recharge}
         soundEnabled={soundEnabled}
         onToggleSound={handleToggleSound}
-        isSpinning={isSpinning}
+        isSpinning={isTableSpinning}
       />
+
+      {visibleError ? (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-2 border-b border-red-400/35 bg-red-950/90 px-3 py-1.5 text-xs text-red-100"
+        >
+          <span>{visibleError}</span>
+          <button
+            type="button"
+            onClick={() => setDismissedError(visibleError)}
+            className="cursor-pointer rounded px-1.5 py-0.5 text-[11px] font-bold text-red-200 hover:bg-red-900/60"
+          >
+            닫기
+          </button>
+        </div>
+      ) : null}
 
       {/* Separated 2-Screen Viewport Container */}
       <div className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Screen A: Betting Table View (배팅 테이블) */}
+        {/* Screen A: Shared 8-Player Betting Table */}
         <div
           aria-hidden={activeScreen !== 'table'}
           className={`flex h-full w-full flex-col ${
@@ -199,23 +402,35 @@ export default function App() {
           }`}
         >
           <BettingTableScreen
-            bets={bettingState.bets}
-            balance={bettingState.balance}
+            players={players}
+            currentSeatId={selectedSeatId}
+            bets={bets}
+            balance={balance}
             selectedChip={selectedChip}
-            canUndo={bettingState.history.length > 0}
-            canRebet={canRebet}
-            recentNumbers={recentNumbers}
+            canUndo={currentPlayer?.canUndo ?? false}
+            canRebet={currentPlayer?.canRebet ?? false}
+            isTableSpinning={isTableSpinning}
+            recentNumbers={roomState?.recentNumbers ?? []}
             lastPlacedBetId={lastPlacedBetId}
+            isReady={currentPlayer?.ready ?? false}
+            allOnlineReady={roomState?.allOnlineReady ?? false}
+            requireAllReady={requireAllReady}
+            readyCount={roomState?.readyCount ?? 0}
+            onlineCount={roomState?.onlineCount ?? 1}
+            chipDenominations={chipDenominations}
+            maxBetPerRound={maxBetPerRound}
             onSelectChip={handleSelectChip}
             onPlaceBet={handlePlaceBet}
             onUndo={handleUndo}
             onClear={handleClear}
             onRebet={handleRebet}
+            onToggleReady={handleToggleReady}
             onStartSpin={handleStartSpin}
+            onOpenStats={() => setStatsOpen(true)}
           />
         </div>
 
-        {/* Screen B: 3D Roulette Wheel View (3D 룰렛 휠) — Mounted once for zero WebGL teardown */}
+        {/* Screen B: Synchronized 3D Roulette Wheel View */}
         <div
           aria-hidden={activeScreen !== 'wheel'}
           className={`relative h-full w-full ${
@@ -224,7 +439,7 @@ export default function App() {
         >
           <RouletteCanvas
             active={activeScreen === 'wheel'}
-            spinTrigger={spinTrigger}
+            spinConfig={activeSpinConfig}
             cameraMode={cameraMode}
             onPhaseChange={handlePhaseChange}
             onSettled={handleSettled}
@@ -233,15 +448,33 @@ export default function App() {
           <WheelHudScreen
             spinPhase={spinPhase}
             totalBet={totalBet}
-            balance={bettingState.balance}
+            balance={balance}
             cameraMode={cameraMode}
-            settlement={settlement}
+            triggeredByName={triggeredByName}
+            fallbackWinningNumber={localWinningNumber}
+            playerSettlement={matchingPlayerSettlement}
+            roundSummary={matchingRoundSummary}
+            showResultCard={showResultCard}
+            isReady={currentPlayer?.ready ?? false}
+            allOnlineReady={roomState?.allOnlineReady ?? false}
+            requireAllReady={requireAllReady}
+            readyCount={roomState?.readyCount ?? 0}
+            onlineCount={roomState?.onlineCount ?? 1}
             onChangeCamera={handleChangeCamera}
             onReturnToTable={handleReturnToTable}
+            onToggleReady={handleToggleReady}
             onQuickSpin={handleStartSpin}
           />
         </div>
       </div>
+
+      <StatsModal
+        open={statsOpen}
+        players={players}
+        roundHistory={roomState?.roundHistory ?? []}
+        currentSeatId={selectedSeatId}
+        onClose={() => setStatsOpen(false)}
+      />
     </div>
   );
 }

@@ -1,0 +1,297 @@
+{
+  "version": 1,
+  "roundId": 4,
+  "recentNumbers": [
+    4,
+    22,
+    15
+  ],
+  "players": {
+    "seat-0": {
+      "id": "seat-0",
+      "bettingState": {
+        "balance": 960000,
+        "bets": {
+          "straight-17": 20000
+        },
+        "history": [
+          {
+            "betId": "straight-17",
+            "amount": 20000
+          }
+        ],
+        "lastSpinBets": {
+          "straight-17": 20000
+        }
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-1": {
+      "id": "seat-1",
+      "bettingState": {
+        "balance": 1000000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {}
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-2": {
+      "id": "seat-2",
+      "bettingState": {
+        "balance": 970000,
+        "bets": {
+          "red": 10000,
+          "black": 10000
+        },
+        "history": [
+          {
+            "betId": "red",
+            "amount": 10000
+          },
+          {
+            "betId": "black",
+            "amount": 10000
+          }
+        ],
+        "lastSpinBets": {
+          "straight-17": 10000
+        }
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-3": {
+      "id": "seat-3",
+      "bettingState": {
+        "balance": 970000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {
+          "red": 30000
+        }
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-4": {
+      "id": "seat-4",
+      "bettingState": {
+        "balance": 990000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {
+          "straight-17": 10000
+        }
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-5": {
+      "id": "seat-5",
+      "bettingState": {
+        "balance": 1010000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {
+          "black": 10000
+        }
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 10000,
+        "totalReturn": 20000,
+        "netProfit": 10000,
+        "winningLabels": [
+          "블랙 (BLACK)"
+        ]
+      },
+      "stats": {
+        "roundsPlayed": 1,
+        "roundsWon": 1,
+        "totalWagered": 10000,
+        "totalReturned": 20000,
+        "netProfit": 10000,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-6": {
+      "id": "seat-6",
+      "bettingState": {
+        "balance": 1000000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {}
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    },
+    "seat-7": {
+      "id": "seat-7",
+      "bettingState": {
+        "balance": 1000000,
+        "bets": {},
+        "history": [],
+        "lastSpinBets": {}
+      },
+      "lastSettlement": {
+        "roundId": 3,
+        "winningNumber": 4,
+        "totalStake": 0,
+        "totalReturn": 0,
+        "netProfit": 0,
+        "winningLabels": []
+      },
+      "stats": {
+        "roundsPlayed": 0,
+        "roundsWon": 0,
+        "totalWagered": 0,
+        "totalReturned": 0,
+        "netProfit": 0,
+        "rechargeCount": 0,
+        "rechargeTotal": 0
+      }
+    }
+  },
+  "lastRoundSummary": {
+    "roundId": 3,
+    "winningNumber": 4,
+    "settledAt": 1795793885199,
+    "entries": [
+      {
+        "seatId": "seat-5",
+        "name": "김춘동",
+        "color": "#fb923c",
+        "totalStake": 10000,
+        "totalReturn": 20000,
+        "netProfit": 10000
+      }
+    ]
+  },
+  "roundHistory": [
+    {
+      "roundId": 3,
+      "winningNumber": 4,
+      "settledAt": 1795793885199,
+      "entries": [
+        {
+          "seatId": "seat-5",
+          "name": "김춘동",
+          "color": "#fb923c",
+          "totalStake": 10000,
+          "totalReturn": 20000,
+          "netProfit": 10000
+        }
+      ]
+    },
+    {
+      "roundId": 2,
+      "winningNumber": 22,
+      "settledAt": 1795791571596,
+      "entries": [
+        {
+          "seatId": "seat-4",
+          "name": "박영선",
+          "color": "#a78bfa",
+          "totalStake": 10000,
+          "totalReturn": 0,
+          "netProfit": -10000
+        }
+      ]
+    }
+  ]
+}

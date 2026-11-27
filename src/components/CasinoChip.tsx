@@ -60,6 +60,7 @@ export function ChipSelectorButton({
 interface PlacedChipStackProps {
   amount: number;
   compact?: boolean;
+  denominations?: readonly ChipDenomination[];
 }
 
 /**
@@ -68,9 +69,10 @@ interface PlacedChipStackProps {
 export function PlacedChipStack({
   amount,
   compact = false,
+  denominations,
 }: PlacedChipStackProps) {
   if (amount <= 0) return null;
-  const stack = decomposeChipStack(amount);
+  const stack = decomposeChipStack(amount, denominations);
   const sizeClass = compact ? 'h-5 w-5 text-[8px]' : 'h-6 w-6 text-[9px]';
 
   return (

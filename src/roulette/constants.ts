@@ -38,6 +38,8 @@ export interface ChipDenomination {
   textColor: string;
 }
 
+export type ChipPresetId = 'mini' | 'standard' | 'high' | 'vip';
+
 export const CHIP_DENOMINATIONS: readonly ChipDenomination[] = [
   {
     value: 1_000,
@@ -86,7 +88,190 @@ export const CHIP_DENOMINATIONS: readonly ChipDenomination[] = [
   },
 ] as const;
 
+export interface ChipPresetConfig {
+  id: ChipPresetId;
+  labelKo: string;
+  rangeKo: string;
+  denominations: readonly ChipDenomination[];
+}
+
+export const CHIP_PRESETS: Record<ChipPresetId, ChipPresetConfig> = {
+  mini: {
+    id: 'mini',
+    labelKo: '소액',
+    rangeKo: '100원 ~ 1만원',
+    denominations: [
+      {
+        value: 100,
+        shortLabel: '100',
+        ariaLabel: '100원 칩',
+        baseColor: '#d9dde3',
+        rimColor: '#9aa3b2',
+        accentColor: '#1f4f9c',
+        textColor: '#141820',
+      },
+      {
+        value: 500,
+        shortLabel: '500',
+        ariaLabel: '500원 칩',
+        baseColor: '#b91c24',
+        rimColor: '#f4e7c3',
+        accentColor: '#7c1016',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 1_000,
+        shortLabel: '1천',
+        ariaLabel: '1천원 칩',
+        baseColor: '#184b8c',
+        rimColor: '#e8d7a6',
+        accentColor: '#0e2c54',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 5_000,
+        shortLabel: '5천',
+        ariaLabel: '5천원 칩',
+        baseColor: '#116843',
+        rimColor: '#e6c86e',
+        accentColor: '#093c26',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 10_000,
+        shortLabel: '1만',
+        ariaLabel: '1만원 칩',
+        baseColor: '#1a191c',
+        rimColor: '#d4af37',
+        accentColor: '#8f6b18',
+        textColor: '#f5df93',
+      },
+    ],
+  },
+  standard: {
+    id: 'standard',
+    labelKo: '기본',
+    rangeKo: '1천원 ~ 10만원',
+    denominations: CHIP_DENOMINATIONS,
+  },
+  high: {
+    id: 'high',
+    labelKo: '고액',
+    rangeKo: '5천원 ~ 50만원',
+    denominations: [
+      {
+        value: 5_000,
+        shortLabel: '5천',
+        ariaLabel: '5천원 칩',
+        baseColor: '#d9dde3',
+        rimColor: '#9aa3b2',
+        accentColor: '#1f4f9c',
+        textColor: '#141820',
+      },
+      {
+        value: 10_000,
+        shortLabel: '1만',
+        ariaLabel: '1만원 칩',
+        baseColor: '#b91c24',
+        rimColor: '#f4e7c3',
+        accentColor: '#7c1016',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 50_000,
+        shortLabel: '5만',
+        ariaLabel: '5만원 칩',
+        baseColor: '#184b8c',
+        rimColor: '#e8d7a6',
+        accentColor: '#0e2c54',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 100_000,
+        shortLabel: '10만',
+        ariaLabel: '10만원 칩',
+        baseColor: '#116843',
+        rimColor: '#e6c86e',
+        accentColor: '#093c26',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 500_000,
+        shortLabel: '50만',
+        ariaLabel: '50만원 칩',
+        baseColor: '#1a191c',
+        rimColor: '#d4af37',
+        accentColor: '#8f6b18',
+        textColor: '#f5df93',
+      },
+    ],
+  },
+  vip: {
+    id: 'vip',
+    labelKo: 'VIP',
+    rangeKo: '1만원 ~ 100만원',
+    denominations: [
+      {
+        value: 10_000,
+        shortLabel: '1만',
+        ariaLabel: '1만원 칩',
+        baseColor: '#d9dde3',
+        rimColor: '#9aa3b2',
+        accentColor: '#1f4f9c',
+        textColor: '#141820',
+      },
+      {
+        value: 50_000,
+        shortLabel: '5만',
+        ariaLabel: '5만원 칩',
+        baseColor: '#b91c24',
+        rimColor: '#f4e7c3',
+        accentColor: '#7c1016',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 100_000,
+        shortLabel: '10만',
+        ariaLabel: '10만원 칩',
+        baseColor: '#184b8c',
+        rimColor: '#e8d7a6',
+        accentColor: '#0e2c54',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 500_000,
+        shortLabel: '50만',
+        ariaLabel: '50만원 칩',
+        baseColor: '#116843',
+        rimColor: '#e6c86e',
+        accentColor: '#093c26',
+        textColor: '#fff9ec',
+      },
+      {
+        value: 1_000_000,
+        shortLabel: '100만',
+        ariaLabel: '100만원 칩',
+        baseColor: '#1a191c',
+        rimColor: '#d4af37',
+        accentColor: '#8f6b18',
+        textColor: '#f5df93',
+      },
+    ],
+  },
+};
+
+export function isValidChipPreset(value: unknown): value is ChipPresetId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(CHIP_PRESETS, value);
+}
+
+export function getChipDenominations(preset: ChipPresetId = 'standard'): readonly ChipDenomination[] {
+  return CHIP_PRESETS[preset]?.denominations ?? CHIP_DENOMINATIONS;
+}
+
 export const INITIAL_BALANCE = 1_000_000;
+export const MIN_DEFAULT_BALANCE = 10_000;
+export const MAX_DEFAULT_BALANCE = 100_000_000;
+export const MAX_PLAYER_BALANCE = 1_000_000_000;
 
 export function formatKRW(amount: number): string {
   const abs = Math.abs(Math.round(amount));
@@ -95,6 +280,14 @@ export function formatKRW(amount: number): string {
 }
 
 export function formatCompactKRW(amount: number): string {
+  if (amount >= 100_000_000) {
+    const eok = amount / 100_000_000;
+    return `${Number.isInteger(eok) ? eok : eok.toFixed(1)}억`;
+  }
+  if (amount >= 10_000_000) {
+    const cm = amount / 10_000_000;
+    return `${Number.isInteger(cm) ? cm : cm.toFixed(1)}천만`;
+  }
   if (amount >= 1_000_000) {
     const m = amount / 1_000_000;
     return `${Number.isInteger(m) ? m : m.toFixed(1)}백만`;

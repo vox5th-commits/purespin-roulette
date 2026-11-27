@@ -3,7 +3,7 @@ import {
   CHIP_DENOMINATIONS,
   RED_NUMBERS,
   type ChipDenomination,
-} from './constants';
+} from './constants.ts';
 
 export type BetCategory =
   | 'straight'
@@ -437,9 +437,13 @@ export function settleBettingState(
 /**
  * Decomposes a wager amount into a visual stack of up to 5 casino chips (highest denomination first).
  */
-export function decomposeChipStack(amount: number): ChipDenomination[] {
+export function decomposeChipStack(
+  amount: number,
+  denominations: readonly ChipDenomination[] = CHIP_DENOMINATIONS
+): ChipDenomination[] {
   if (amount <= 0) return [];
-  const sorted = [...CHIP_DENOMINATIONS].sort((a, b) => b.value - a.value);
+  const activeDenoms = denominations.length > 0 ? denominations : CHIP_DENOMINATIONS;
+  const sorted = [...activeDenoms].sort((a, b) => b.value - a.value);
   const chips: ChipDenomination[] = [];
   let remaining = amount;
 
@@ -452,7 +456,7 @@ export function decomposeChipStack(amount: number): ChipDenomination[] {
   }
 
   if (chips.length === 0) {
-    chips.push(CHIP_DENOMINATIONS[0]);
+    chips.push(activeDenoms[0]);
   }
   return chips;
 }

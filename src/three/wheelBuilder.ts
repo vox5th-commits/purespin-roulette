@@ -263,9 +263,9 @@ export function buildRouletteWheel(
     new THREE.Vector2(4.58, 0.92), // Outer curved wood wall
     new THREE.Vector2(4.48, 1.24), // Rounded outer rim crown
     new THREE.Vector2(4.24, 1.32), // Top rim lip
-    new THREE.Vector2(4.06, 1.25), // Inner rim overhang (retains high-speed ball!)
-    new THREE.Vector2(4.02, 1.06), // Ball track outer vertical wall
-    new THREE.Vector2(3.92, bowlSurfaceY(3.92)), // Upper wooden ball track groove
+    new THREE.Vector2(4.08, 1.26), // Inner rim overhang (retains high-speed ball!)
+    new THREE.Vector2(WHEEL_DIMENSIONS.TRACK_WALL_R, 1.05), // Ball track outer vertical wall
+    new THREE.Vector2(WHEEL_DIMENSIONS.TRACK_RADIUS, bowlSurfaceY(WHEEL_DIMENSIONS.TRACK_RADIUS)), // Upper wooden ball track groove
     new THREE.Vector2(3.78, bowlSurfaceY(3.78)), // Track lip drop-off
     new THREE.Vector2(3.52, bowlSurfaceY(3.52)), // Upper sloped apron
     new THREE.Vector2(3.30, bowlSurfaceY(3.30)), // Deflector ring elevation
@@ -413,10 +413,10 @@ export function buildRouletteWheel(
     rotorGroup.add(pocketMesh);
   }
 
-  // 4c. 37 InstancedMesh Raised Brushed-Brass Pocket Frets
+  // 4c. 37 InstancedMesh Beveled Brushed-Brass Pocket Frets (40% exposed height: 0.0416 above pocket floor)
   const fretLength =
     WHEEL_DIMENSIONS.POCKET_OUTER_R - WHEEL_DIMENSIONS.POCKET_INNER_R + 0.03;
-  const fretGeo = track(new THREE.BoxGeometry(0.032, 0.115, fretLength));
+  const fretGeo = track(new THREE.BoxGeometry(0.032, 0.0536, fretLength));
   const fretsInstanced = new THREE.InstancedMesh(
     fretGeo,
     polishedChromeBrassMat,
@@ -426,17 +426,22 @@ export function buildRouletteWheel(
   fretsInstanced.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
+  dummy.rotation.order = 'YXZ';
   const fretMidR =
     (WHEEL_DIMENSIONS.POCKET_OUTER_R + WHEEL_DIMENSIONS.POCKET_INNER_R) * 0.5;
+  const fretSlope = -Math.atan2(
+    0.265 - 0.245,
+    WHEEL_DIMENSIONS.POCKET_OUTER_R - WHEEL_DIMENSIONS.POCKET_INNER_R
+  );
   for (let i = 0; i < POCKET_COUNT; i++) {
-    // Fret sits cleanly between pocket i and pocket i+1
+    // Fret seats into pocket floor (bottom 0.243 at mid, top 0.2966 = +0.0416 proud above 0.255 floor)
     const boundaryAngle = -(i + 0.5) * POCKET_ARC;
     dummy.position.set(
       Math.sin(boundaryAngle) * fretMidR,
-      0.305,
+      0.2698,
       Math.cos(boundaryAngle) * fretMidR
     );
-    dummy.rotation.set(0, boundaryAngle, 0);
+    dummy.rotation.set(fretSlope, boundaryAngle, 0);
     dummy.updateMatrix();
     fretsInstanced.setMatrixAt(i, dummy.matrix);
   }
